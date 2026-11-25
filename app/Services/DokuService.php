@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\DokuRefundUnsupportedException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -236,6 +237,24 @@ class DokuService
                 'X-SIGNATURE'    => $signature,
                 'CHANNEL-ID'     => 'H2H',
             ])->withBody($bodyJson, 'application/json')->post($this->baseUrl . $endpoint);
+
+            if ($response->failed()) {
+                $payload = $response->json();
+                $responseCode = is_array($payload) ? (string) ($payload['responseCode'] ?? '') : '';
+                $responseMessage = is_array($payload) ? (string) ($payload['responseMessage'] ?? '') : '';
+
+                if (
+                    $response->status() === 405
+                    || $responseCode === '4057800'
+                    || stripos($responseMessage, 'Not Supported') !== false
+                ) {
+                    throw new DokuRefundUnsupportedException(
+                        $responseMessage ?: 'Requested Function Is Not Supported',
+                        $responseCode !== '' ? $responseCode : null,
+                        is_array($payload) ? $payload : null,
+                    );
+                }
+            }
 
             return $this->responseData($response);
         } catch (ConnectionException $e) {

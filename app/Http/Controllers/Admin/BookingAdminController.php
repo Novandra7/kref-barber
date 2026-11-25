@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\DokuRefundUnsupportedException;
 use App\Http\Controllers\Controller;
 use App\Exports\BookingsExport;
 use App\Jobs\SendBookingReminderJob;
@@ -548,41 +549,52 @@ class BookingAdminController extends Controller
                             $canAutoRefund = $payment->canBeRefundedViaDoku();
                             $isManualRefund = ! $canAutoRefund;
                             $refundReason = $otherActiveBookings ? 'Admin Approved Partial Refund' : 'Admin Approved Refund';
+                            $manualFallbackReason = null;
+                            $manualFallbackResponse = null;
 
                             if ($canAutoRefund) {
                                 $approvalCode = data_get($payment->provider_payload, 'emoney_payment.approval_code');
 
-                                // Panggil DOKU QRIS Refund API
-                                $refundResponse = $doku->refundQrisPayment(
-                                    originalPartnerReferenceNo: $payment->partner_reference_no,
-                                    originalReferenceNo: $payment->doku_reference_no,
-                                    refundPartnerReferenceNo: $refundNo,
-                                    refundAmount: $refundAmount,
-                                    reason: $refundReason,
-                                    approvalCode: $approvalCode ? (string) $approvalCode : null,
-                                );
+                                try {
+                                    // Panggil DOKU QRIS Refund API
+                                    $refundResponse = $doku->refundQrisPayment(
+                                        originalPartnerReferenceNo: $payment->partner_reference_no,
+                                        originalReferenceNo: $payment->doku_reference_no,
+                                        refundPartnerReferenceNo: $refundNo,
+                                        refundAmount: $refundAmount,
+                                        reason: $refundReason,
+                                        approvalCode: $approvalCode ? (string) $approvalCode : null,
+                                    );
 
-                                // Simpan ke tabel refunds (auto-refund langsung completed)
-                                Refund::create([
-                                    'payment_id'        => $payment->id,
-                                    'booking_id'        => $booking->id,
-                                    'refund_no'         => $refundNo,
-                                    'amount'            => $refundAmount,
-                                    'type'              => 'auto_doku',
-                                    'status'            => 'completed',
-                                    'reason'            => $refundReason,
-                                    'provider_response' => $refundResponse,
-                                    'completed_at'      => now(),
-                                    'recorded_by'       => auth()->id(),
-                                ]);
+                                    // Simpan ke tabel refunds (auto-refund langsung completed)
+                                    Refund::create([
+                                        'payment_id'        => $payment->id,
+                                        'booking_id'        => $booking->id,
+                                        'refund_no'         => $refundNo,
+                                        'amount'            => $refundAmount,
+                                        'type'              => 'auto_doku',
+                                        'status'            => 'completed',
+                                        'reason'            => $refundReason,
+                                        'provider_response' => $refundResponse,
+                                        'completed_at'      => now(),
+                                        'recorded_by'       => auth()->id(),
+                                    ]);
 
-                                $payment->update(['status' => $newPaymentStatus]);
-                            } else {
-                                // Manual Refund: Pembayaran manual (walk-in) atau sumber pembayaran belum didukung DOKU auto-refund API
+                                    $payment->update(['status' => $newPaymentStatus]);
+                                } catch (DokuRefundUnsupportedException $e) {
+                                    // Fallback ke manual refund jika DOKU menolak fungsi/issuer (misal 4057800)
+                                    $isManualRefund = true;
+                                    $manualFallbackReason = 'DOKU unsupported (' . ($payment->payment_source ?? 'unknown') . '): ' . $e->getMessage();
+                                    $manualFallbackResponse = $e->providerResponse;
+                                }
+                            }
+
+                            if ($isManualRefund) {
+                                // Manual Refund: Pembayaran manual (walk-in) atau ditolak DOKU auto-refund API
                                 // Status 'pending' sampai admin konfirmasi transfer manual
-                                $manualReason = $payment->provider === 'manual'
+                                $manualReason = $manualFallbackReason ?? ($payment->provider === 'manual'
                                     ? 'Manual Payment Refund (' . ($payment->method ?? 'manual') . ')'
-                                    : 'Issuer not supported by DOKU API (' . ($payment->payment_source ?? 'unknown') . ')';
+                                    : 'Issuer not supported by DOKU API (' . ($payment->payment_source ?? 'unknown') . ')');
 
                                 Refund::create([
                                     'payment_id'        => $payment->id,
@@ -592,6 +604,7 @@ class BookingAdminController extends Controller
                                     'type'              => 'manual',
                                     'status'            => 'pending',
                                     'reason'            => $manualReason,
+                                    'provider_response' => $manualFallbackResponse,
                                     'recorded_by'       => auth()->id(),
                                 ]);
 
@@ -604,7 +617,7 @@ class BookingAdminController extends Controller
                                 'refundAmount' => $refundAmount,
                                 'refundNo'     => $refundNo,
                                 'isPartial'    => $otherActiveBookings,
-                                'isManual'     => ! $canAutoRefund,
+                                'isManual'     => $isManualRefund,
                             ];
                         } elseif ($payment->status === 'pending') {
                             if (! $otherActiveBookings) {

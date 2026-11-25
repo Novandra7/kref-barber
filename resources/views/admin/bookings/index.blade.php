@@ -616,9 +616,13 @@
                                         </span>
                                     @endif
                                 </div>
-                                @if (! $booking->payment->canBeRefundedViaDoku())
+                                @if ($booking->payment->canBeRefundedViaDoku())
+                                    <p class="text-[11px] text-gray-500 italic">
+                                        * Sistem akan mencoba auto-refund via API DOKU terlebih dahulu. Jika ditolak oleh DOKU/issuer, otomatis dialihkan ke antrean Transfer Manual.
+                                    </p>
+                                @else
                                     <p class="text-[11px] text-amber-700 italic">
-                                        * Sumber pembayaran {{ $booking->payment->payment_source ? "({$booking->payment->payment_source})" : 'manual' }} belum didukung API auto-refund DOKU QRIS, sistem akan mencatat antrean manual refund agar admin mentransfer ke rekening pelanggan.
+                                        * Sumber pembayaran manual — sistem akan mencatat antrean manual refund agar admin mentransfer ke rekening pelanggan.
                                     </p>
                                 @endif
                             </div>
