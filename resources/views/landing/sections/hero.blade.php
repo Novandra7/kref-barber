@@ -130,12 +130,20 @@
                     </span>
                 </div>
         
-                <a href="{{ route('booking.index') }}" class="my-2 inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 font-dosis text-base font-semibold shadow-md transition-colors hover:bg-brand-strong sm:mt-6 sm:px-7 sm:py-3 sm:text-lg">
-                    <span>booking sekarang</span>
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="h-4 w-4 sm:h-5 sm:w-5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-                    </svg>
-                </a>
+                <div class="my-2 flex flex-wrap items-center justify-center gap-3 sm:mt-6 lg:justify-end">
+                    <a href="{{ route('booking.index') }}" class="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 font-dosis text-base font-semibold shadow-md transition-colors hover:bg-brand-strong sm:px-7 sm:py-3 sm:text-lg">
+                        <span>booking sekarang</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="h-4 w-4 sm:h-5 sm:w-5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                        </svg>
+                    </a>
+                    <a href="#services" class="inline-flex items-center gap-1.5 rounded-xl border-2 border-primary bg-white px-4 py-2.5 font-dosis text-base font-semibold text-primary shadow-sm transition-colors hover:bg-primary hover:text-white sm:px-5 sm:py-3 sm:text-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-4 w-4 sm:h-5 sm:w-5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m7.848 8.25 1.536.887M7.848 8.25a3 3 0 1 1-5.196-3 3 3 0 0 1 5.196 3Zm1.536.887a2.165 2.165 0 0 1 1.083 1.839c.005.351.054.695.14 1.024M9.384 9.137l2.077 1.199M7.848 15.75l1.536-.887m-1.536.887a3 3 0 1 1-5.196 3 3 3 0 0 1 5.196-3Zm1.536-.887a2.165 2.165 0 0 0 1.083-1.838c.005-.352.054-.695.14-1.025m-1.223 2.863 2.077-1.199m0-3.328a4.323 4.323 0 0 1 2.068-1.379l5.325-1.628a4.5 4.5 0 0 1 2.48-.044l.803.215-7.794 4.5m-2.882-1.664A4.33 4.33 0 0 0 10.607 12m3.736 0 7.794 4.5-.802.215a4.5 4.5 0 0 1-2.48-.043l-5.326-1.629a4.324 4.324 0 0 1-2.068-1.379M14.343 12l-2.882 1.664" />
+                        </svg>
+                        <span>layanan</span>
+                    </a>
+                </div>
                 <p class="max-w-xs font-dosis text-sm leading-snug text-gray-700 sm:mt-4 sm:max-w-md sm:text-lg">
                     Temukan gaya yang sesuai denganmu.<br class="hidden sm:inline">
                     Sederhana, elegan, dan stylish.
