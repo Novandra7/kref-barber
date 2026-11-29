@@ -1,3 +1,5 @@
+import { getEffectiveRulesForBarber, ruleMatchesServices } from '../utils/slotRuleMatcher';
+
 export default (initialState = {}) => ({
     allSchedules: Array.isArray(initialState.schedules) ? initialState.schedules : [],
     timelineSchedules: Array.isArray(initialState.timelineSchedules) ? initialState.timelineSchedules : [],
@@ -27,28 +29,7 @@ export default (initialState = {}) => ({
     },
 
     ruleMatchesServices(rule, selectedServices) {
-        const items = Array.isArray(rule.items) ? rule.items : [];
-        if (items.length === 0) return false;
-
-        const sortedItems = [...items].sort((a, b) => (b.service_id ? 1 : 0) - (a.service_id ? 1 : 0));
-        const remaining = [...selectedServices];
-
-        for (const item of sortedItems) {
-            const matchIdx = remaining.findIndex((svc) => {
-                if (item.service_id !== null && item.service_id !== undefined) {
-                    return String(svc.id) === String(item.service_id);
-                }
-                if (item.category) {
-                    return String(svc.category || '').toLowerCase() === String(item.category).toLowerCase();
-                }
-                return false;
-            });
-
-            if (matchIdx === -1) return false;
-            remaining.splice(matchIdx, 1);
-        }
-
-        return true;
+        return ruleMatchesServices(rule, selectedServices);
     },
 
     evaluateTimeRules() {
@@ -79,14 +60,8 @@ export default (initialState = {}) => ({
         }
 
         const barberId = barberSelect ? barberSelect.value : '';
-        const matchedRules = this.slotRules.filter((rule) => {
-            if (rule.barber_id !== null && rule.barber_id !== undefined) {
-                if (!barberId || String(rule.barber_id) !== String(barberId)) {
-                    return false;
-                }
-            }
-            return this.ruleMatchesServices(rule, selectedServices);
-        });
+        const effectiveRules = getEffectiveRulesForBarber(this.slotRules, barberId);
+        const matchedRules = effectiveRules.filter((rule) => this.ruleMatchesServices(rule, selectedServices));
 
         if (matchedRules.length === 0) {
             this.resetTimeRuleState();

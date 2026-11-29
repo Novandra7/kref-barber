@@ -70,6 +70,7 @@
                 Aturan aktif ketika seluruh layanan/kategori yang Anda kombinasikan di rule tersebut terpilih dalam 1 booking.
                 Jika beberapa aturan cocok sekaligus (misal <em>Long Trim (Sogi) [2 slot]</em> + <em>Chemical + Haircut [2 slot]</em>),
                 total slot dijumlahkan (<strong>2 + 2 = 4 slot</strong> berurutan).
+                Jika ada aturan khusus barber dengan kombinasi layanan/kategori yang persis sama dengan aturan <em>Semua Barber</em>, aturan khusus barber tersebut otomatis menimpa aturan <em>Semua Barber</em> (tidak dijumlahkan ganda).
             </div>
         </div>
 

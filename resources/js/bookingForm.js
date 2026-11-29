@@ -1,5 +1,6 @@
 import Datepicker from 'flowbite-datepicker/Datepicker';
 import QRCode from 'qrcode';
+import { getEffectiveRulesForBarber, ruleMatchesServices } from './utils/slotRuleMatcher';
 
 export default () => ({
     currentStep: 1,
@@ -284,35 +285,9 @@ export default () => ({
             (b) => b.id == guest.barber || b.name === guest.barber
         );
         const barberId = barber?.id || guest.barber || null;
+        const effectiveRules = getEffectiveRulesForBarber(this.slotRules, barberId);
 
-        return this.slotRules.filter((rule) => {
-            if (rule.barber_id !== null && rule.barber_id !== undefined && String(rule.barber_id) !== String(barberId)) {
-                return false;
-            }
-
-            const items = Array.isArray(rule.items) ? rule.items : [];
-            if (items.length === 0) return false;
-
-            const sortedItems = [...items].sort((a, b) => (b.service_id ? 1 : 0) - (a.service_id ? 1 : 0));
-            const remaining = [...selectedServices];
-
-            for (const item of sortedItems) {
-                const matchIdx = remaining.findIndex((svc) => {
-                    if (item.service_id !== null && item.service_id !== undefined) {
-                        return String(svc.id) === String(item.service_id);
-                    }
-                    if (item.category) {
-                        return String(svc.category || '').toLowerCase() === String(item.category).toLowerCase();
-                    }
-                    return false;
-                });
-
-                if (matchIdx === -1) return false;
-                remaining.splice(matchIdx, 1);
-            }
-
-            return true;
-        });
+        return effectiveRules.filter((rule) => ruleMatchesServices(rule, selectedServices));
     },
 
     getRequiredSlots(guest = this.currentGuest) {

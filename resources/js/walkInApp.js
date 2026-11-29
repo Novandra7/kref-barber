@@ -1,3 +1,5 @@
+import { getEffectiveRulesForBarber } from './utils/slotRuleMatcher';
+
 export default (
     availableSchedules = [],
     initialBarber = '',
@@ -23,11 +25,7 @@ export default (
     allSchedules: availableSchedules,
 
     get applicableSlotRules() {
-        return this.slotRules.filter((rule) => {
-            if (rule.barber_id === null || rule.barber_id === undefined) return true;
-            if (!this.selectedBarberId) return false;
-            return String(rule.barber_id) === String(this.selectedBarberId);
-        });
+        return getEffectiveRulesForBarber(this.slotRules, this.selectedBarberId);
     },
 
     get totalSelectedSlots() {

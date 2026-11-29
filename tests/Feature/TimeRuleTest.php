@@ -514,4 +514,53 @@ class TimeRuleTest extends TestCase
         $this->assertStringContainsString('tidak mencukupi', $insufficientError);
         $this->assertTrue($slot1520->fresh()->is_available);
     }
+
+    public function test_barber_specific_rule_overrides_global_rule_with_same_item_combination(): void
+    {
+        $globalChemHaircutRule = ServiceSlotRule::where('name', 'Kombinasi Chemical + Haircut (Semua Barber)')->firstOrFail();
+
+        $sogiChemRule = ServiceSlotRule::create([
+            'name'           => 'Chemicals',
+            'barber_id'      => $this->sogi->id,
+            'slots_required' => 5,
+            'is_active'      => true,
+        ]);
+        // Urutan item dibalik & huruf besar/kecil berbeda untuk memastikan normalisasi signature akurat
+        $sogiChemRule->items()->createMany([
+            ['service_id' => null, 'category' => 'haircut'],
+            ['service_id' => null, 'category' => 'Chemical'],
+        ]);
+
+        $service = app(SlotRuleService::class);
+
+        // 1. Sogi + Regular Haircut + Coloring -> pakai rule khusus Sogi (5 slot), bukan 2 + 5 = 7 slot
+        $sogiEval = $service->evaluate($this->sogi, [$this->regularHaircut, $this->chemical], 'Budi');
+        $this->assertSame(5, $sogiEval['slots_required']);
+        $this->assertSame(4, $sogiEval['extra_slots']);
+        $this->assertSame('Chemicals', $sogiEval['display_label']);
+        $this->assertSame(BlockedSlot::REASON_CHEMICAL, $sogiEval['reason']);
+        $this->assertCount(1, $sogiEval['matched_rules']);
+
+        // 2. Sogi + Long Trim + Coloring -> Long Trim (2 slot) + Chemicals Sogi (5 slot) = 7 slot, bukan 9 slot
+        $sogiComboEval = $service->evaluate($this->sogi, [$this->longTrim, $this->chemical], 'Budi');
+        $this->assertSame(7, $sogiComboEval['slots_required']);
+        $this->assertSame(6, $sogiComboEval['extra_slots']);
+        $this->assertCount(2, $sogiComboEval['matched_rules']);
+
+        // 3. Barber lain (Rizal) tetap memakai rule global (2 slot)
+        $rizalEval = $service->evaluate($this->rizal, [$this->regularHaircut, $this->chemical], 'Budi');
+        $this->assertSame(2, $rizalEval['slots_required']);
+        $this->assertCount(1, $rizalEval['matched_rules']);
+
+        // 4. Evaluasi manual by rule IDs (halaman Walk-In) juga mengabaikan rule global yang tertimpa
+        $walkInEval = $service->evaluateByRuleIds($this->sogi, [$globalChemHaircutRule->id, $sogiChemRule->id], 'Walkin');
+        $this->assertSame(5, $walkInEval['slots_required']);
+        $this->assertCount(1, $walkInEval['matched_rules']);
+
+        // 5. Jika rule khusus Sogi dinonaktifkan, kembali memakai rule global (2 slot)
+        $sogiChemRule->update(['is_active' => false]);
+        $fallbackEval = $service->evaluate($this->sogi, [$this->regularHaircut, $this->chemical], 'Budi');
+        $this->assertSame(2, $fallbackEval['slots_required']);
+        $this->assertSame('Kombinasi Chemical + Haircut (Semua Barber)', $fallbackEval['display_label']);
+    }
 }

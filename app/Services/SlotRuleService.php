@@ -13,7 +13,8 @@ class SlotRuleService
 {
     /**
      * Evaluasi aturan waktu aktif untuk kombinasi barber dan daftar layanan.
-     * Jika beberapa aturan cocok bersamaan, slots_required dijumlahkan (SUM).
+     * Aturan khusus barber menimpa aturan global ("Semua Barber") dengan kombinasi item yang sama,
+     * sedangkan aturan berbeda yang cocok bersamaan tetap dijumlahkan (SUM).
      */
     public function evaluate(?Barber $barber, Collection|array $services, string $customerName = ''): array
     {
@@ -55,10 +56,11 @@ class SlotRuleService
 
     /**
      * Ambil aturan aktif yang berlaku untuk barber tertentu (atau semua barber).
+     * Aturan khusus barber menimpa aturan global dengan kombinasi item identik.
      */
     public function getActiveRulesForBarber(?int $barberId): Collection
     {
-        return ServiceSlotRule::query()
+        $rules = ServiceSlotRule::query()
             ->with(['items.service:id,name,category'])
             ->active()
             ->where(function ($query) use ($barberId) {
@@ -69,6 +71,57 @@ class SlotRuleService
             })
             ->orderBy('id')
             ->get();
+
+        return $this->resolveEffectiveRules($rules);
+    }
+
+    /**
+     * Saring aturan global yang ditimpa oleh aturan khusus barber dengan kombinasi item yang sama.
+     */
+    private function resolveEffectiveRules(Collection $rules): Collection
+    {
+        $barberSpecificSignatures = $rules
+            ->filter(fn (ServiceSlotRule $rule) => $rule->barber_id !== null)
+            ->map(fn (ServiceSlotRule $rule) => $this->ruleItemSignature($rule))
+            ->filter(fn (string $signature) => $signature !== '')
+            ->flip();
+
+        if ($barberSpecificSignatures->isEmpty()) {
+            return $rules->values();
+        }
+
+        return $rules
+            ->filter(function (ServiceSlotRule $rule) use ($barberSpecificSignatures) {
+                if ($rule->barber_id !== null) {
+                    return true;
+                }
+
+                $signature = $this->ruleItemSignature($rule);
+
+                return $signature === '' || ! $barberSpecificSignatures->has($signature);
+            })
+            ->values();
+    }
+
+    private function ruleItemSignature(ServiceSlotRule $rule): string
+    {
+        return $rule->items
+            ->map(function (ServiceSlotRuleItem $item): ?string {
+                if ($item->service_id !== null) {
+                    return 'service:' . (int) $item->service_id;
+                }
+
+                $category = trim((string) ($item->category ?? ''));
+                if ($category !== '') {
+                    return 'category:' . strtolower($category);
+                }
+
+                return null;
+            })
+            ->filter()
+            ->sort()
+            ->values()
+            ->implode('|');
     }
 
     /**
