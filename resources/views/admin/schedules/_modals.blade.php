@@ -187,6 +187,7 @@
 <!-- Modal Template Jadwal Mingguan Compact -->
 <div id="template-schedule-modal"
      x-data="scheduleTemplateManager(@js($templateData ?? []), '{{ route('admin.schedules.save-template') }}')"
+     @template-modal-open.window="discardUnsaved()"
      tabindex="-1"
      aria-hidden="true"
      class="fixed inset-0 z-50 hidden h-full w-full items-center justify-center overflow-y-auto bg-gray-900/60 p-2 sm:p-4 backdrop-blur-xs">

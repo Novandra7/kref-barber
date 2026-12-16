@@ -56,6 +56,7 @@ export default (initialTemplates = null, saveUrl = '') => {
         currentBarberId: defaultBarberId,
         daysList: daysList,
         templates: effectiveTemplates,
+        savedTemplates: JSON.stringify(effectiveTemplates),
         selectedSlots: [],
         lastClicked: null,
         newTimeInputs: {},
@@ -89,9 +90,19 @@ export default (initialTemplates = null, saveUrl = '') => {
             this.toast.show = false;
         },
 
+        // Dipanggil saat modal dibuka, agar semua cara menutup (Batal, ×, Esc, klik luar) membuang edit yang belum disimpan
+        discardUnsaved() {
+            if (this.isSaving) return;
+            this.templates = JSON.parse(this.savedTemplates);
+            this.selectedSlots = [];
+            this.lastClicked = null;
+            this.newTimeInputs = {};
+        },
+
         async saveChanges() {
             if (this.isSaving) return;
             this.isSaving = true;
+            const sentTemplates = JSON.stringify(this.templates);
 
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
 
@@ -104,14 +115,13 @@ export default (initialTemplates = null, saveUrl = '') => {
                         'X-Requested-With': 'XMLHttpRequest',
                         'X-CSRF-TOKEN': csrfToken || ''
                     },
-                    body: JSON.stringify({
-                        templates: this.templates
-                    })
+                    body: `{"templates":${sentTemplates}}`
                 });
 
                 const data = await response.json();
 
                 if (response.ok && data.success) {
+                    this.savedTemplates = sentTemplates;
                     this.showToast(data.message || 'Template jadwal mingguan berhasil disimpan!', 'success');
                 } else {
                     this.showToast(data.message || 'Gagal menyimpan template jadwal.', 'error');
