@@ -218,6 +218,7 @@ class ScheduleController extends Controller
 
     /**
      * Terapkan template jadwal mingguan statis (Rizal & Sogi) dengan opsi bersihkan slot kosong lama.
+     * Hanya mengisi minggu terpilih; template tersimpan hanya berubah lewat saveTemplate().
      */
     public function applyTemplate(Request $request): RedirectResponse
     {
@@ -252,7 +253,6 @@ class ScheduleController extends Controller
 
                 // Ambil daftar slot per hari (offset 0: Senin s/d 6: Minggu)
                 $days = $config['days'] ?? [];
-                $cleanedDays = [];
 
                 for ($offset = 0; $offset <= 6; $offset++) {
                     $rawTimes = $days[$offset] ?? [];
@@ -261,7 +261,6 @@ class ScheduleController extends Controller
                         return substr(trim($t), 0, 5);
                     }, $rawTimes))));
                     sort($times);
-                    $cleanedDays[$offset] = $times;
 
                     $dateStr = $weekStart->addDays($offset)->toDateString();
 
@@ -315,11 +314,6 @@ class ScheduleController extends Controller
                         $totalApplied++;
                     }
                 }
-
-                // Sinkronkan juga konfigurasi template barber ke database
-                $barber->update([
-                    'schedule_template' => $cleanedDays,
-                ]);
             }
         });
 

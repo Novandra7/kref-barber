@@ -99,11 +99,14 @@ class ScheduleTemplateTest extends TestCase
             ->assertJsonValidationErrors(['templates']);
     }
 
-    public function test_apply_template_also_synchronizes_saved_template_on_barber(): void
+    public function test_apply_template_only_fills_selected_week_and_keeps_saved_template(): void
     {
+        $savedDays = array_fill(0, 7, ['14:00', '15:00']);
+        $this->barber->update(['schedule_template' => $savedDays]);
+
         $customDays = [
             0 => ['10:00', '11:00'],
-            1 => ['10:00', '11:00'],
+            1 => [],
             2 => ['10:00'],
             3 => ['10:00'],
             4 => ['10:00'],
@@ -133,7 +136,9 @@ class ScheduleTemplateTest extends TestCase
         $this->assertNotNull($firstSchedule);
         $this->assertEquals('10:00', $firstSchedule->slot_time->format('H:i'));
 
-        // Verifikasi template barber di DB juga tersinkronisasi
-        $this->assertEquals(['10:00', '11:00'], $this->barber->getWeeklyTemplate()[0]);
+        // Selasa yang dikosongkan hanya berlaku di minggu ini, template tersimpan tetap utuh
+        $tuesday = now()->startOfWeek()->addDay()->toDateString();
+        $this->assertFalse(Schedule::where('barber_id', $this->barber->id)->whereDate('date', $tuesday)->exists());
+        $this->assertEquals($savedDays, $this->barber->getWeeklyTemplate());
     }
 }
