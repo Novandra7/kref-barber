@@ -415,12 +415,12 @@ class BookingNotificationService
                             return $slotTime === $time;
                         })) {
                             $guestName = $blocked->booking ? strtolower(trim((string) $blocked->booking->name)) : '';
-                            $ruleLabel = match ($blocked->reason) {
+                            $slotLabel = match ($blocked->reason) {
                                 BlockedSlot::REASON_CHEMICAL => 'Chemical',
                                 BlockedSlot::REASON_LONG_TRIM => 'Long Trim',
                                 default => $blocked->reason ?: 'Multi-Slot',
                             };
-                            $label = $guestName !== '' ? " [Lanjutan {$ruleLabel} - {$guestName}]" : " [Lanjutan {$ruleLabel}]";
+                            $label = $guestName !== '' ? " [Lanjutan {$slotLabel} - {$guestName}]" : " [Lanjutan {$slotLabel}]";
                             $lines[] = "{$time}:{$label}";
                         } else {
                             // Slot kosong diakhiri tanda titik dua ':'

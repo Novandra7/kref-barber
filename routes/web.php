@@ -4,7 +4,6 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\BarberController;
 use App\Http\Controllers\Admin\ScheduleController;
 use App\Http\Controllers\Admin\ServiceController;
-use App\Http\Controllers\Admin\TimeRuleController;
 use App\Http\Controllers\Admin\BookingAdminController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\AuthController;
@@ -48,6 +47,8 @@ Route::domain('admin.' . config('app.domain', 'kref.test'))->group(function () {
             ->name('admin.barbers.toggle');
 
         // Services
+        Route::put('services/combo-slots', [ServiceController::class, 'updateComboSlots'])
+            ->name('admin.services.combo-slots');
         Route::resource('services', ServiceController::class)
             ->names('admin.services')
             ->except(['show']);
@@ -78,15 +79,6 @@ Route::domain('admin.' . config('app.domain', 'kref.test'))->group(function () {
 
         // Payments
         Route::get('/payments', [PaymentController::class, 'index'])->name('admin.payments.index');
-
-        // Rules
-        Route::prefix('rules')->name('admin.rules.')->group(function () {
-            Route::get('/time', [TimeRuleController::class, 'index'])->name('time.index');
-            Route::post('/time', [TimeRuleController::class, 'store'])->name('time.store');
-            Route::put('/time/{timeRule}', [TimeRuleController::class, 'update'])->name('time.update');
-            Route::patch('/time/{timeRule}/toggle', [TimeRuleController::class, 'toggle'])->name('time.toggle');
-            Route::delete('/time/{timeRule}', [TimeRuleController::class, 'destroy'])->name('time.destroy');
-        });
 
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     });

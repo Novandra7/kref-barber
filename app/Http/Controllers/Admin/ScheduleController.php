@@ -8,7 +8,7 @@ use App\Models\BlockedSlot;
 use App\Models\Booking;
 use App\Models\Schedule;
 use App\Services\BookingNotificationService;
-use App\Services\SlotRuleService;
+use App\Services\ServiceSlotService;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -423,27 +423,11 @@ class ScheduleController extends Controller
 
         // Hitung kebutuhan multi-slot di jadwal target
         $targetBarber = $targetSchedule?->barber ?? Barber::find($data['target_barber_id'] ?? $booking->barber_id);
-        $bookingServices = $booking->items->pluck('service')->filter()->values();
+        $slotEval = app(ServiceSlotService::class)->evaluateBooking($booking, $targetBarber);
+        $extraNeeded = $slotEval['extra_slots'];
+        $extraReason = $slotEval['reason'];
+        $extraNotes = $slotEval['notes'];
         $extraSchedules = collect();
-        $extraReason = BlockedSlot::REASON_CUSTOM_RULE;
-        $extraNotes = 'Lanjutan multi-slot untuk ' . $booking->name;
-
-        if ($bookingServices->isNotEmpty()) {
-            $slotEval = app(SlotRuleService::class)->evaluate($targetBarber, $bookingServices, $booking->name);
-            $extraNeeded = $slotEval['extra_slots'];
-            if ($extraNeeded > 0) {
-                $extraReason = $slotEval['reason'] ?? $slotEval['display_label'];
-                $extraNotes = $slotEval['notes'];
-            }
-        } else {
-            // Untuk walk-in sebelum complete (belum ada booking items), pertahankan jumlah blockedSlots sebelumnya
-            $extraNeeded = $booking->blockedSlots->count();
-            $firstBlocked = $booking->blockedSlots->first();
-            if ($firstBlocked) {
-                $extraReason = $firstBlocked->reason;
-                $extraNotes = $firstBlocked->notes;
-            }
-        }
 
         $targetDateStr = $targetSchedule
             ? ($targetSchedule->date instanceof \DateTimeInterface ? $targetSchedule->date->format('Y-m-d') : Carbon::parse($targetSchedule->date)->format('Y-m-d'))

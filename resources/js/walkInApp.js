@@ -1,11 +1,12 @@
-import { getEffectiveRulesForBarber } from './utils/slotRuleMatcher';
+import { evaluateServiceSlots } from './utils/serviceSlots';
 
 export default (
     availableSchedules = [],
     initialBarber = '',
     initialSource = '',
     initialFormState = {},
-    slotRules = []
+    slotMap = {},
+    slotServices = []
 ) => ({
     showModal: false,
     activeBooking: null,
@@ -14,9 +15,10 @@ export default (
     paymentMethod: 'cash',
     bookingType: initialFormState.bookingType || 'now',
     isChemical: Boolean(initialFormState.isChemical),
-    slotRules: Array.isArray(slotRules) ? slotRules : [],
-    selectedRuleIds: Array.isArray(initialFormState.selectedRuleIds)
-        ? initialFormState.selectedRuleIds.map(String)
+    slotMap: slotMap || {},
+    slotServices: Array.isArray(slotServices) ? slotServices : [],
+    selectedSlotServiceIds: Array.isArray(initialFormState.selectedSlotServiceIds)
+        ? initialFormState.selectedSlotServiceIds.map(String)
         : [],
     selectedBarberId: String(initialFormState.selectedBarberId || ''),
     selectedScheduledTime: String(initialFormState.selectedScheduledTime || ''),
@@ -24,16 +26,13 @@ export default (
     customerPhone: String(initialFormState.customerPhone || ''),
     allSchedules: availableSchedules,
 
-    get applicableSlotRules() {
-        return getEffectiveRulesForBarber(this.slotRules, this.selectedBarberId);
+    serviceSlots(serviceId) {
+        return evaluateServiceSlots(this.slotMap, this.selectedBarberId, [{ id: serviceId }]).requiredSlots;
     },
 
     get totalSelectedSlots() {
-        const checked = this.applicableSlotRules.filter((r) =>
-            this.selectedRuleIds.includes(String(r.id))
-        );
-        if (checked.length === 0) return 1;
-        return checked.reduce((sum, r) => sum + Number(r.slots_required || 1), 0);
+        const checked = this.slotServices.filter((s) => this.selectedSlotServiceIds.includes(String(s.id)));
+        return evaluateServiceSlots(this.slotMap, this.selectedBarberId, checked).requiredSlots;
     },
 
     // Filter state
@@ -61,8 +60,6 @@ export default (
             if (oldVal && newVal !== oldVal) {
                 this.selectedScheduledTime = '';
             }
-            const validIds = this.applicableSlotRules.map((r) => String(r.id));
-            this.selectedRuleIds = this.selectedRuleIds.filter((id) => validIds.includes(String(id)));
         });
     },
 

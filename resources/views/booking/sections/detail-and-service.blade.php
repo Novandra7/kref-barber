@@ -26,7 +26,7 @@
             <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span>
-            Kombinasi layanan (<span x-text="getMatchedRuleLabel()"></span>) membutuhkan <span x-text="getRequiredSlots()"></span> slot berurutan. Namun slot lanjutan (<span x-text="getBlockedSlotTimes().join(', ')"></span>) sudah terisi atau tidak tersedia. Silakan kembali ke langkah sebelumnya untuk memilih jam lain.
+            Kombinasi layanan (<span x-text="getSlotLabel()"></span>) membutuhkan <span x-text="getRequiredSlots()"></span> slot berurutan. Namun slot lanjutan (<span x-text="getBlockedSlotTimes().join(', ')"></span>) sudah terisi atau tidak tersedia. Silakan kembali ke langkah sebelumnya untuk memilih jam lain.
         </span>
     </div>
 
@@ -127,7 +127,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <span>
-                    Kombinasi layanan (<span class="font-bold" x-text="getMatchedRuleLabel()"></span>) membutuhkan <span class="font-bold" x-text="getRequiredSlots()"></span> slot pengerjaan. Slot jam <span class="font-bold" x-text="getLockedTimesLabel()"></span> akan otomatis terkunci untuk Anda.
+                    Kombinasi layanan (<span class="font-bold" x-text="getSlotLabel()"></span>) membutuhkan <span class="font-bold" x-text="getRequiredSlots()"></span> slot pengerjaan. Slot jam <span class="font-bold" x-text="getLockedTimesLabel()"></span> akan otomatis terkunci untuk Anda.
                 </span>
             </div>
 

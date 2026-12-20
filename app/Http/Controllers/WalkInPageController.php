@@ -9,7 +9,7 @@ use App\Models\Payment;
 use App\Models\Schedule;
 use App\Models\Service;
 use App\Services\BookingNotificationService;
-use App\Services\SlotRuleService;
+use App\Services\ServiceSlotService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -73,7 +73,8 @@ class WalkInPageController extends Controller
             'serviceCategories'  => $serviceCategories,
             'today'              => $today,
             'availableSchedules' => $availableSchedules,
-            'slotRules'          => app(SlotRuleService::class)->getActiveRulesForFrontend(),
+            'slotMap'            => app(ServiceSlotService::class)->slotMapForFrontend(),
+            'slotServices'       => $services->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->values(),
             'selectedBarber'     => $request->input('barber'),
             'selectedSource'     => $request->input('source'),
         ]);
@@ -86,8 +87,8 @@ class WalkInPageController extends Controller
             'name'                   => ['required', 'string', 'max:255'],
             'booking_type'           => ['required', 'in:now,scheduled'],
             'is_chemical'            => ['nullable', 'boolean'],
-            'multi_slot_rule_ids'    => ['nullable', 'array'],
-            'multi_slot_rule_ids.*'  => ['integer', 'exists:service_slot_rules,id'],
+            'slot_service_ids'       => ['nullable', 'array'],
+            'slot_service_ids.*'     => ['integer', 'exists:services,id'],
             'scheduled_time'         => ['nullable', 'required_if:booking_type,scheduled'],
             'phone'                  => ['nullable', 'required_if:booking_type,scheduled', 'string', 'max:20'],
             'payment_type'           => ['nullable', 'in:full,dp'],
@@ -110,10 +111,10 @@ class WalkInPageController extends Controller
         $now   = now();
         $currentTime = $now->format('H:i:00');
         $isChemical = $request->boolean('is_chemical');
-        $selectedRuleIds = $data['multi_slot_rule_ids'] ?? [];
+        $slotServiceIds = $data['slot_service_ids'] ?? [];
 
-        $slotEval = !empty($selectedRuleIds)
-            ? app(SlotRuleService::class)->evaluateByRuleIds($barber, $selectedRuleIds, 'walk-in ' . $data['name'])
+        $slotEval = !empty($slotServiceIds)
+            ? app(ServiceSlotService::class)->evaluate($barber, Service::whereIn('id', $slotServiceIds)->get(), 'walk-in ' . $data['name'])
             : ($isChemical ? [
                 'requires_multi_slot' => true,
                 'slots_required'      => 2,

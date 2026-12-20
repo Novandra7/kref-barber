@@ -1,6 +1,6 @@
 import Datepicker from 'flowbite-datepicker/Datepicker';
 import QRCode from 'qrcode';
-import { getEffectiveRulesForBarber, ruleMatchesServices } from './utils/slotRuleMatcher';
+import { evaluateServiceSlots } from './utils/serviceSlots';
 
 export default () => ({
     currentStep: 1,
@@ -12,7 +12,7 @@ export default () => ({
     barbers: [],
     schedules: [],
     availableDates: [],
-    slotRules: [],
+    slotMap: { defaults: {}, barbers: {} },
     isLoadingData: false,
 
     paymentType: "",
@@ -273,37 +273,27 @@ export default () => ({
             .filter(Boolean);
     },
 
-    getMatchedRules(guest = this.currentGuest) {
-        if (!guest || !Array.isArray(this.slotRules) || this.slotRules.length === 0) {
-            return [];
-        }
-
-        const selectedServices = this.getGuestSelectedServiceObjects(guest);
-        if (selectedServices.length === 0) return [];
+    getSlotEvaluation(guest = this.currentGuest) {
+        if (!guest) return { requiredSlots: 1, label: '' };
 
         const barber = (Array.isArray(this.barbers) ? this.barbers : []).find(
             (b) => b.id == guest.barber || b.name === guest.barber
         );
         const barberId = barber?.id || guest.barber || null;
-        const effectiveRules = getEffectiveRulesForBarber(this.slotRules, barberId);
 
-        return effectiveRules.filter((rule) => ruleMatchesServices(rule, selectedServices));
+        return evaluateServiceSlots(this.slotMap, barberId, this.getGuestSelectedServiceObjects(guest));
     },
 
     getRequiredSlots(guest = this.currentGuest) {
-        const matched = this.getMatchedRules(guest);
-        if (matched.length === 0) return 1;
-        return Math.max(1, matched.reduce((sum, rule) => sum + Number(rule.slots_required || 1), 0));
+        return this.getSlotEvaluation(guest).requiredSlots;
     },
 
     requiresMultiSlot(guest = this.currentGuest) {
         return this.getRequiredSlots(guest) > 1;
     },
 
-    getMatchedRuleLabel(guest = this.currentGuest) {
-        const matched = this.getMatchedRules(guest);
-        if (matched.length === 0) return '';
-        return matched.map((r) => r.name).join(' + ');
+    getSlotLabel(guest = this.currentGuest) {
+        return this.getSlotEvaluation(guest).label;
     },
 
     getDaySchedulesForGuest(guest = this.currentGuest) {
@@ -444,8 +434,8 @@ export default () => ({
                 this.barbers = data.barbers || [];
                 this.schedules = data.schedules || [];
                 this.availableDates = data.availableDates || [];
-                if (Array.isArray(data.slot_rules)) {
-                    this.slotRules = data.slot_rules;
+                if (data.slot_map) {
+                    this.slotMap = data.slot_map;
                 }
 
                 // Jika user sudah memilih barber sebelum data selesai diambil, perbarui datepicker & jam otomatis

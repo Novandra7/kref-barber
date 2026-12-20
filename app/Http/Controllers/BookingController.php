@@ -13,7 +13,7 @@ use App\Http\Requests\CheckoutBookingRequest;
 use App\Services\DokuService;
 use App\Services\BookingNotificationService;
 use App\Services\PaymentExpirationService;
-use App\Services\SlotRuleService;
+use App\Services\ServiceSlotService;
 use App\Services\WahaService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -102,7 +102,7 @@ class BookingController extends Controller
             'barbers'        => $barbers,
             'schedules'      => $scheduleData,
             'availableDates' => $availableDates,
-            'slot_rules'     => app(SlotRuleService::class)->getActiveRulesForFrontend(),
+            'slot_map'       => app(ServiceSlotService::class)->slotMapForFrontend(),
         ]);
     }
 
@@ -177,8 +177,8 @@ class BookingController extends Controller
                     abort(422, 'At least one service is required for every guest.');
                 }
 
-                // --- Evaluasi aturan multi-slot dinamis via SlotRuleService ---
-                $slotEval = app(SlotRuleService::class)->evaluate($barber, $services, $guest['name']);
+                // --- Hitung kebutuhan multi-slot dari slot tiap layanan ---
+                $slotEval = app(ServiceSlotService::class)->evaluate($barber, $services, $guest['name']);
                 $extraSchedules = collect();
 
                 if ($slotEval['extra_slots'] > 0) {
@@ -606,6 +606,23 @@ class BookingController extends Controller
 
         if (! $newSchedule) {
             return $this->rescheduleFailed($reference, 'Slot jadwal yang dipilih sudah tidak tersedia. Silakan pilih slot waktu lain.');
+        }
+
+        // Slot lanjutan dicek di sini dan baru dikunci saat admin menyetujui. Slot milik booking ini sendiri dianggap kosong.
+        $slotEval = app(ServiceSlotService::class)->evaluateBooking($booking, $booking->barber);
+        if ($slotEval['extra_slots'] > 0) {
+            $ownScheduleIds = [$booking->schedule_id, $booking->requested_schedule_id, ...$booking->blockedSlots->pluck('schedule_id')];
+            $freeSlots = Schedule::where('barber_id', $newSchedule->barber_id)
+                ->whereDate('date', $newSchedule->date->format('Y-m-d'))
+                ->where('slot_time', '>', $newSchedule->slot_time->format('H:i:s'))
+                ->orderBy('slot_time')
+                ->limit($slotEval['extra_slots'])
+                ->get()
+                ->filter(fn (Schedule $slot) => $slot->is_available || in_array($slot->id, $ownScheduleIds, true));
+
+            if ($freeSlots->count() < $slotEval['extra_slots']) {
+                return $this->rescheduleFailed($reference, "Layanan Anda membutuhkan {$slotEval['slots_required']} slot berurutan, namun slot setelah jam tersebut tidak mencukupi. Silakan pilih jam lain.");
+            }
         }
 
         DB::transaction(function () use ($booking, $newSchedule): void {

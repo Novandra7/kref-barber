@@ -2,7 +2,13 @@
     $initialAdminBookingState = [
         'schedules' => $schedules ?? [],
         'timelineSchedules' => $timelineSchedules ?? [],
-        'slotRules' => $slotRules ?? [],
+        'slotMap' => $slotMap ?? ['defaults' => [], 'categories' => [], 'barbers' => []],
+        'original' => isset($booking) && $booking->scheduled_at && $booking->status !== 'cancelled' ? [
+            'barberId' => $booking->barber_id,
+            'date' => $booking->scheduled_at->format('Y-m-d'),
+            'time' => $booking->scheduled_at->format('H:i'),
+            'serviceIds' => $booking->items->pluck('service_id')->filter()->values(),
+        ] : null,
         'servicesMeta' => $servicesMeta ?? [],
         'initialSelectedTime' => old('time', isset($booking->scheduled_at) ? $booking->scheduled_at->format('H:i') : ''),
     ];
@@ -304,26 +310,26 @@
 
     </section>
 
-    {{-- Live Time Rules Feedback (Info / Bentrok Multi-Slot) --}}
-    <div id="time-rule-feedback"
+    {{-- Live Multi-Slot Feedback (Info / Bentrok Multi-Slot) --}}
+    <div id="multi-slot-feedback"
          x-cloak
-         x-show="timeRuleState.requiredSlots > 1"
+         x-show="multiSlotState.requiredSlots > 1"
          role="alert"
-         :class="timeRuleState.hasConflict
+         :class="multiSlotState.hasConflict
              ? 'rounded-xl border-2 border-red-400 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-xs'
-             : (timeRuleState.needsTimeSelection
+             : (multiSlotState.needsTimeSelection
                  ? 'rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-xs'
                  : 'rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 shadow-xs')">
         <div class="flex items-start gap-3">
-            <svg x-show="timeRuleState.hasConflict" class="mt-0.5 size-5 shrink-0 text-red-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <svg x-show="multiSlotState.hasConflict" class="mt-0.5 size-5 shrink-0 text-red-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
             </svg>
-            <svg x-show="!timeRuleState.hasConflict" class="mt-0.5 size-5 shrink-0" :class="timeRuleState.needsTimeSelection ? 'text-amber-600' : 'text-blue-600'" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <svg x-show="!multiSlotState.hasConflict" class="mt-0.5 size-5 shrink-0" :class="multiSlotState.needsTimeSelection ? 'text-amber-600' : 'text-blue-600'" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
             </svg>
             <div class="space-y-0.5">
-                <p class="font-bold" x-text="timeRuleState.hasConflict ? ('Bentrok Time Rule (' + timeRuleState.ruleLabel + ')') : ('Time Rule Aktif (' + timeRuleState.ruleLabel + ' • ' + timeRuleState.requiredSlots + ' Slot)')"></p>
-                <p class="text-xs leading-relaxed font-medium" x-text="timeRuleState.message"></p>
+                <p class="font-bold" x-text="multiSlotState.hasConflict ? ('Bentrok Multi-Slot (' + multiSlotState.slotLabel + ')') : ('Multi-Slot Aktif (' + multiSlotState.slotLabel + ' • ' + multiSlotState.requiredSlots + ' Slot)')"></p>
+                <p class="text-xs leading-relaxed font-medium" x-text="multiSlotState.message"></p>
             </div>
         </div>
     </div>
@@ -332,7 +338,7 @@
     <div class="flex flex-wrap justify-end gap-3 pt-2">
         <a href="{{ route('admin.bookings.index') }}" class="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-900 hover:bg-gray-50 transition">Cancel</a>
         <button type="submit"
-                :disabled="timeRuleState.hasConflict"
+                :disabled="multiSlotState.hasConflict"
                 class="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:opacity-50">
             {{ $isEdit ? 'Save Booking Changes' : 'Create Booking' }}
         </button>

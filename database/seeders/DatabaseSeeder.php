@@ -30,6 +30,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             ServiceSeeder::class,
             BarberSeeder::class,
+            ServiceSlotSeeder::class,
             // ScheduleSeeder::class,
         ]);
     }

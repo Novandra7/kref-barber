@@ -23,6 +23,25 @@
                         <input type="number" name="price" id="service-price" min="0" step="1000" required class="block w-full rounded-base border border-default-medium bg-neutral-secondary-medium px-3 py-2.5 text-sm text-heading shadow-xs focus:border-brand focus:ring-brand" placeholder="Enter service price">
                     </div>
                     <div>
+                        <label for="service-slots" class="mb-2 block text-sm font-medium text-heading">Slot</label>
+                        <input type="number" name="slots" id="service-slots" min="1" max="10" value="1" required class="block w-full rounded-base border border-default-medium bg-neutral-secondary-medium px-3 py-2.5 text-sm text-heading shadow-xs focus:border-brand focus:ring-brand">
+                        <p class="mt-1 text-xs text-body">Jumlah slot jika layanan ini dikerjakan sendiri. Tambahan slot saat digabung haircut diatur lewat tombol Combo Setting. Perhitungan mengikuti kategori: Haircut, Chemical, Treatment.</p>
+                    </div>
+                    @if (($barbers ?? collect())->isNotEmpty())
+                        <div>
+                            <span class="mb-2 block text-sm font-medium text-heading">Slot khusus barber</span>
+                            <div class="grid max-h-56 grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
+                                @foreach ($barbers as $barber)
+                                    <div>
+                                        <label for="service-barber-slots-{{ $barber->id }}" class="mb-1 block text-xs font-medium text-body">{{ $barber->name }}</label>
+                                        <input type="number" name="barber_slots[{{ $barber->id }}]" id="service-barber-slots-{{ $barber->id }}" data-barber-slot="{{ $barber->id }}" min="1" max="10" class="block w-full rounded-base border border-default-medium bg-neutral-secondary-medium px-3 py-2.5 text-sm text-heading shadow-xs focus:border-brand focus:ring-brand" placeholder="Default">
+                                    </div>
+                                @endforeach
+                            </div>
+                            <p class="mt-1 text-xs text-body">Kosongkan untuk memakai slot default.</p>
+                        </div>
+                    @endif
+                    <div>
                         <label for="service-category" class="mb-2 block text-sm font-medium text-heading">Category</label>
                         <input type="text" name="category" id="service-category" required class="block w-full rounded-base border border-default-medium bg-neutral-secondary-medium px-3 py-2.5 text-sm text-heading shadow-xs focus:border-brand focus:ring-brand" placeholder="Example: Haircut">
                     </div>
@@ -62,6 +81,7 @@
                     document.getElementById('service-modal-title').textContent = 'Add Service';
                     document.getElementById('service-submit-label').textContent = 'Add Service';
                     document.getElementById('service-is-active').checked = true;
+                    document.getElementById('service-slots').value = 1;
                 };
 
                 window.openEditServiceModal = function (button, service) {
@@ -77,6 +97,11 @@
                     document.getElementById('service-category').value = service.category ?? '';
                     document.getElementById('service-description').value = service.description ?? '';
                     document.getElementById('service-is-active').checked = Boolean(Number(service.is_active));
+                    document.getElementById('service-slots').value = service.slots ?? 1;
+                    document.querySelectorAll('[data-barber-slot]').forEach((input) => {
+                        const override = (service.barber_slots || []).find((b) => String(b.id) === input.dataset.barberSlot);
+                        input.value = override ? override.pivot.slots : '';
+                    });
                 };
             </script>
         @endpush

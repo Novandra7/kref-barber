@@ -15,7 +15,7 @@ use App\Models\Schedule;
 use App\Models\Service;
 use App\Services\BookingNotificationService;
 use App\Services\DokuService;
-use App\Services\SlotRuleService;
+use App\Services\ServiceSlotService;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -217,8 +217,8 @@ class BookingAdminController extends Controller
                 ]);
             }
 
-            // Evaluasi aturan multi-slot dinamis via SlotRuleService
-            $slotEval = app(SlotRuleService::class)->evaluate($barber, $services, $data['name']);
+            // Hitung kebutuhan multi-slot dari slot tiap layanan
+            $slotEval = app(ServiceSlotService::class)->evaluate($barber, $services, $data['name']);
             $extraSchedules = $this->resolveMultiSlotExtraSchedules($barber, $slotEval, $data['date'], $timeStr);
 
             // --- PERBAIKAN: Menghapus 'payment_status' dari array create ---
@@ -339,6 +339,13 @@ class BookingAdminController extends Controller
 
             $isCancelled = $data['status'] === 'cancelled';
 
+            // Jadwal & layanan tidak berubah: pertahankan slot yang sudah terkunci, agar booking lama tetap bisa diedit walau aturan slot berubah
+            $keepsSlots = $booking->status !== 'cancelled'
+                && $schedule
+                && $schedule->id === $booking->schedule_id
+                && $booking->items->pluck('service_id')->filter()->map(fn ($id) => (int) $id)->sort()->values()->all()
+                    === collect($data['service_ids'])->map(fn ($id) => (int) $id)->sort()->values()->all();
+
             if ($schedule) {
                 if (! in_array($schedule->id, [$booking->schedule_id, $booking->requested_schedule_id], true) && ! $schedule->is_available) {
                     throw ValidationException::withMessages([
@@ -377,8 +384,8 @@ class BookingAdminController extends Controller
             $services = Service::query()->whereIn('id', $data['service_ids'])->where('is_active', true)->get();
             abort_if($services->count() !== count($data['service_ids']), 422, 'One or more selected services are inactive.');
 
-            $slotEval = app(SlotRuleService::class)->evaluate($barber, $services, $data['name']);
-            $extraSchedules = $isCancelled
+            $slotEval = app(ServiceSlotService::class)->evaluate($barber, $services, $data['name']);
+            $extraSchedules = $isCancelled || $keepsSlots
                 ? collect()
                 : $this->resolveMultiSlotExtraSchedules($barber, $slotEval, $data['date'], $timeStr, $booking);
 
@@ -427,7 +434,7 @@ class BookingAdminController extends Controller
 
             if ($isCancelled) {
                 $booking->releaseSchedules();
-            } else {
+            } elseif (! $keepsSlots) {
                 // Lepaskan blocked slot lama jika jadwal/layanan berubah
                 $keepScheduleIds = $extraSchedules->pluck('id')->all();
                 $currentBlockedSlotIds = array_diff($booking->blockedSlots()->pluck('schedule_id')->all(), $keepScheduleIds);
@@ -631,7 +638,12 @@ class BookingAdminController extends Controller
                 } elseif ($booking->status === 'cancelled') {
                     // Booking sebelumnya cancelled, di-restore → kunci kembali slot jadwalnya
                     if ($booking->schedule) {
+                        if (! $booking->schedule->is_available) {
+                            throw new \RuntimeException('Slot jadwal booking ini sudah terisi booking lain.');
+                        }
+                        $slotEval = app(ServiceSlotService::class)->evaluateBooking($booking, $booking->barber);
                         $booking->schedule->update(['is_available' => false]);
+                        $this->lockExtraSlots($booking, $slotEval, $booking->schedule);
                     }
                 } elseif ($booking->status === 'reschedule_requested' && ($data['action'] ?? null) === 'reject_reschedule') {
                     // Admin menolak permintaan reschedule
@@ -647,11 +659,13 @@ class BookingAdminController extends Controller
                         $newSchedule = Schedule::find($booking->requested_schedule_id);
                         if ($newSchedule) {
                             $booking->requested_schedule_id = null;
+                            $slotEval = app(ServiceSlotService::class)->evaluateBooking($booking, $booking->barber);
 
                             // 1. Bebaskan slot jadwal lama
                             $booking->releaseSchedules();
-                            // 2. Kunci slot jadwal baru
+                            // 2. Kunci slot jadwal baru beserta slot lanjutannya (gagal jika slot lanjutan sudah terisi)
                             Schedule::whereKey($newSchedule->id)->update(['is_available' => false]);
+                            $this->lockExtraSlots($booking, $slotEval, $newSchedule);
 
                             $oldScheduledAt = $booking->scheduled_at;
 
@@ -853,14 +867,14 @@ class BookingAdminController extends Controller
             'statusOptions'     => self::STATUS_OPTIONS,
             'schedules'         => $schedulesData,
             'timelineSchedules' => $timelineSchedulesData,
-            'slotRules'         => app(SlotRuleService::class)->getActiveRulesForFrontend(),
+            'slotMap'           => app(ServiceSlotService::class)->slotMapForFrontend(),
             'formUrl'           => $booking ? route('admin.bookings.update', $booking) : route('admin.bookings.store'),
             'formMethod'        => $booking ? 'PUT' : 'POST',
         ];
     }
 
     /**
-     * Validasi dan ambil slot jadwal tambahan berurutan berdasarkan Time Rules aktif.
+     * Validasi dan ambil slot jadwal tambahan berurutan berdasarkan jumlah slot layanan.
      */
     private function resolveMultiSlotExtraSchedules(
         Barber $barber,
@@ -886,11 +900,11 @@ class BookingAdminController extends Controller
 
         $selectedTimeDisplay = substr($timeStr, 0, 5);
         $requiredSlots = (int) ($slotEval['slots_required'] ?? ($extraSlots + 1));
-        $ruleLabel = $slotEval['display_label'] ?: 'Time Rule';
+        $slotLabel = $slotEval['display_label'] ?: 'Multi-Slot';
 
         if ($candidates->count() < $extraSlots) {
             throw ValidationException::withMessages([
-                'time' => "Bentrok Time Rule ({$ruleLabel}): membutuhkan {$requiredSlots} slot berurutan mulai {$selectedTimeDisplay} WITA (1 slot utama + {$extraSlots} slot lanjutan), tetapi slot jadwal lanjutan pada {$date} tidak mencukupi (hanya tersedia {$candidates->count()} dari {$extraSlots} slot lanjutan).",
+                'time' => "Bentrok Multi-Slot ({$slotLabel}): membutuhkan {$requiredSlots} slot berurutan mulai {$selectedTimeDisplay} WITA (1 slot utama + {$extraSlots} slot lanjutan), tetapi slot jadwal lanjutan pada {$date} tidak mencukupi (hanya tersedia {$candidates->count()} dari {$extraSlots} slot lanjutan).",
             ]);
         }
 
@@ -918,13 +932,34 @@ class BookingAdminController extends Controller
             $sequenceText = implode(', ', $sequenceTimes);
 
             throw ValidationException::withMessages([
-                'time' => "Bentrok Time Rule ({$ruleLabel}): kombinasi layanan membutuhkan {$requiredSlots} slot berurutan ({$sequenceText} WITA), namun slot lanjutan ({$occupiedText} WITA) sudah terisi atau tidak tersedia. Silakan pilih jam lain atau ubah layanan.",
+                'time' => "Bentrok Multi-Slot ({$slotLabel}): kombinasi layanan membutuhkan {$requiredSlots} slot berurutan ({$sequenceText} WITA), namun slot lanjutan ({$occupiedText} WITA) sudah terisi atau tidak tersedia. Silakan pilih jam lain atau ubah layanan.",
             ]);
         }
 
         return $candidates;
     }
     
+    private function lockExtraSlots(Booking $booking, array $slotEval, Schedule $schedule): void
+    {
+        $extraSchedules = $this->resolveMultiSlotExtraSchedules(
+            $booking->barber,
+            $slotEval,
+            $schedule->date->format('Y-m-d'),
+            $schedule->slot_time->format('H:i:s'),
+        );
+
+        foreach ($extraSchedules as $extraSchedule) {
+            $extraSchedule->update(['is_available' => false]);
+            BlockedSlot::create([
+                'schedule_id' => $extraSchedule->id,
+                'booking_id'  => $booking->id,
+                'reason'      => $slotEval['reason'],
+                'notes'       => $slotEval['notes'],
+                'created_by'  => auth()->id(),
+            ]);
+        }
+    }
+
     public function destroy(Booking $booking): RedirectResponse
     {
         if ($booking->status !== 'cancelled') {

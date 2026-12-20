@@ -65,17 +65,17 @@ class AdminBookingFormTest extends TestCase
             ->get('http://admin.kref.test/bookings/create')
             ->assertOk()
             ->assertSee('x-data="adminBookingForm(', false)
-            ->assertSee('id="time-rule-feedback"', false)
-            ->assertSee(':disabled="timeRuleState.hasConflict"', false)
+            ->assertSee('id="multi-slot-feedback"', false)
+            ->assertSee(':disabled="multiSlotState.hasConflict"', false)
             ->assertSee('timelineSchedules', false)
-            ->assertSee('slotRules', false);
+            ->assertSee('slotMap', false);
 
         $this->actingAs($admin)
             ->get("http://admin.kref.test/bookings/{$booking->id}/edit")
             ->assertOk()
             ->assertSee('x-data="adminBookingForm(', false)
-            ->assertSee('id="time-rule-feedback"', false)
-            ->assertSee(':disabled="timeRuleState.hasConflict"', false)
+            ->assertSee('id="multi-slot-feedback"', false)
+            ->assertSee(':disabled="multiSlotState.hasConflict"', false)
             ->assertSee('10:00');
     }
 }

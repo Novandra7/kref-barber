@@ -1,13 +1,14 @@
-import { getEffectiveRulesForBarber, ruleMatchesServices } from '../utils/slotRuleMatcher';
+import { evaluateServiceSlots } from '../utils/serviceSlots';
 
 export default (initialState = {}) => ({
     allSchedules: Array.isArray(initialState.schedules) ? initialState.schedules : [],
     timelineSchedules: Array.isArray(initialState.timelineSchedules) ? initialState.timelineSchedules : [],
-    slotRules: Array.isArray(initialState.slotRules) ? initialState.slotRules : [],
+    slotMap: initialState.slotMap || { defaults: {}, categories: {}, barbers: {} },
+    original: initialState.original || null,
     servicesMeta: Array.isArray(initialState.servicesMeta) ? initialState.servicesMeta : [],
     initialSelectedTime: initialState.initialSelectedTime || '',
-    timeRuleState: {
-        ruleLabel: '',
+    multiSlotState: {
+        slotLabel: '',
         requiredSlots: 1,
         extraSlots: 0,
         needsTimeSelection: false,
@@ -16,9 +17,9 @@ export default (initialState = {}) => ({
         message: '',
     },
 
-    resetTimeRuleState() {
-        this.timeRuleState = {
-            ruleLabel: '',
+    resetMultiSlotState() {
+        this.multiSlotState = {
+            slotLabel: '',
             requiredSlots: 1,
             extraSlots: 0,
             needsTimeSelection: false,
@@ -28,11 +29,18 @@ export default (initialState = {}) => ({
         };
     },
 
-    ruleMatchesServices(rule, selectedServices) {
-        return ruleMatchesServices(rule, selectedServices);
+    // Jadwal & layanan sama seperti semula: server mempertahankan slot yang sudah terkunci
+    isOriginalSlot(barberId, date, time, serviceIds) {
+        if (!this.original) return false;
+        const sorted = (ids) => ids.map(String).sort().join(',');
+
+        return String(this.original.barberId) === String(barberId)
+            && this.original.date === date
+            && this.original.time === time
+            && sorted(this.original.serviceIds) === sorted(serviceIds);
     },
 
-    evaluateTimeRules() {
+    evaluateMultiSlot() {
         const form = this.$el;
         if (!form) return;
 
@@ -45,7 +53,7 @@ export default (initialState = {}) => ({
 
         const status = statusSelect ? statusSelect.value : 'confirmed';
         if (status === 'cancelled') {
-            this.resetTimeRuleState();
+            this.resetMultiSlotState();
             return;
         }
 
@@ -54,65 +62,53 @@ export default (initialState = {}) => ({
             .map((id) => this.servicesMeta.find((s) => String(s.id) === id))
             .filter(Boolean);
 
-        if (selectedServices.length === 0 || this.slotRules.length === 0) {
-            this.resetTimeRuleState();
-            return;
-        }
-
         const barberId = barberSelect ? barberSelect.value : '';
-        const effectiveRules = getEffectiveRulesForBarber(this.slotRules, barberId);
-        const matchedRules = effectiveRules.filter((rule) => this.ruleMatchesServices(rule, selectedServices));
-
-        if (matchedRules.length === 0) {
-            this.resetTimeRuleState();
-            return;
-        }
-
-        const requiredSlots = Math.max(
-            1,
-            matchedRules.reduce((sum, rule) => sum + Number(rule.slots_required || 1), 0)
-        );
+        const { requiredSlots, label: slotLabel } = evaluateServiceSlots(this.slotMap, barberId, selectedServices);
         const extraSlots = Math.max(0, requiredSlots - 1);
 
         if (extraSlots <= 0) {
-            this.resetTimeRuleState();
+            this.resetMultiSlotState();
             return;
         }
 
-        const ruleLabel = matchedRules.map((r) => r.name).join(' + ');
         const date = dateInput ? dateInput.value : '';
         const selectedTime = radioCustom && radioCustom.checked
             ? (timePicker?.value || '')
             : (timeSelect && !timeSelect.disabled ? (timeSelect.value || '') : '');
 
         if (!barberId || !date || !selectedTime) {
-            this.timeRuleState = {
-                ruleLabel,
+            this.multiSlotState = {
+                slotLabel,
                 requiredSlots,
                 extraSlots,
                 needsTimeSelection: true,
                 hasConflict: false,
                 lockedTimesLabel: '',
-                message: `Kombinasi layanan (${ruleLabel}) membutuhkan ${requiredSlots} slot berurutan. Pilih barber, tanggal, dan jam untuk memeriksa ketersediaan slot lanjutan.`,
+                message: `Kombinasi layanan (${slotLabel}) membutuhkan ${requiredSlots} slot berurutan. Pilih barber, tanggal, dan jam untuk memeriksa ketersediaan slot lanjutan.`,
             };
             return;
         }
 
         const normalizedTime = selectedTime.substring(0, 5);
+        if (this.isOriginalSlot(barberId, date, normalizedTime, checkedIds)) {
+            this.resetMultiSlotState();
+            return;
+        }
+
         const candidates = this.timelineSchedules
             .filter((s) => String(s.barber_id) === String(barberId) && s.date === date && s.slot_time > normalizedTime)
             .sort((a, b) => a.slot_time.localeCompare(b.slot_time))
             .slice(0, extraSlots);
 
         if (candidates.length < extraSlots) {
-            this.timeRuleState = {
-                ruleLabel,
+            this.multiSlotState = {
+                slotLabel,
                 requiredSlots,
                 extraSlots,
                 needsTimeSelection: false,
                 hasConflict: true,
                 lockedTimesLabel: '',
-                message: `Kombinasi layanan (${ruleLabel}) membutuhkan ${requiredSlots} slot berurutan mulai ${normalizedTime} WITA (1 slot utama + ${extraSlots} slot lanjutan), tetapi slot jadwal lanjutan pada ${date} tidak mencukupi (hanya tersedia ${candidates.length} dari ${extraSlots} slot lanjutan). Silakan pilih jam lebih awal atau buat slot jadwal terlebih dahulu.`,
+                message: `Kombinasi layanan (${slotLabel}) membutuhkan ${requiredSlots} slot berurutan mulai ${normalizedTime} WITA (1 slot utama + ${extraSlots} slot lanjutan), tetapi slot jadwal lanjutan pada ${date} tidak mencukupi (hanya tersedia ${candidates.length} dari ${extraSlots} slot lanjutan). Silakan pilih jam lebih awal atau buat slot jadwal terlebih dahulu.`,
             };
             return;
         }
@@ -123,21 +119,21 @@ export default (initialState = {}) => ({
             .map((s) => s.slot_time.substring(0, 5));
 
         if (occupiedTimes.length > 0) {
-            this.timeRuleState = {
-                ruleLabel,
+            this.multiSlotState = {
+                slotLabel,
                 requiredSlots,
                 extraSlots,
                 needsTimeSelection: false,
                 hasConflict: true,
                 lockedTimesLabel: sequenceTimes.join(', '),
-                message: `Kombinasi layanan (${ruleLabel}) membutuhkan ${requiredSlots} slot berurutan (${sequenceTimes.join(', ')} WITA), namun slot lanjutan (${occupiedTimes.join(', ')} WITA) sudah terisi atau tidak tersedia. Silakan pilih jam lain atau ubah layanan.`,
+                message: `Kombinasi layanan (${slotLabel}) membutuhkan ${requiredSlots} slot berurutan (${sequenceTimes.join(', ')} WITA), namun slot lanjutan (${occupiedTimes.join(', ')} WITA) sudah terisi atau tidak tersedia. Silakan pilih jam lain atau ubah layanan.`,
             };
             return;
         }
 
         const lockedLabel = sequenceTimes.join(', ');
-        this.timeRuleState = {
-            ruleLabel,
+        this.multiSlotState = {
+            slotLabel,
             requiredSlots,
             extraSlots,
             needsTimeSelection: false,
@@ -162,7 +158,7 @@ export default (initialState = {}) => ({
                 if (hasSelectedService() && errorAlert) {
                     errorAlert.classList.add('hidden');
                 }
-                this.evaluateTimeRules();
+                this.evaluateMultiSlot();
             });
         });
 
@@ -185,10 +181,10 @@ export default (initialState = {}) => ({
                 return;
             }
 
-            this.evaluateTimeRules();
-            if (this.timeRuleState.hasConflict) {
+            this.evaluateMultiSlot();
+            if (this.multiSlotState.hasConflict) {
                 e.preventDefault();
-                const feedback = document.getElementById('time-rule-feedback');
+                const feedback = document.getElementById('multi-slot-feedback');
                 if (feedback) {
                     feedback.scrollIntoView({
                         behavior: 'smooth',
@@ -258,12 +254,12 @@ export default (initialState = {}) => ({
                 }
             }
 
-            this.evaluateTimeRules();
+            this.evaluateMultiSlot();
         };
 
         const populateSchedules = () => {
             if (!timeSelect) {
-                this.evaluateTimeRules();
+                this.evaluateMultiSlot();
                 return { matchingCount: 0, hasMatchedCurrent: false };
             }
 
@@ -307,7 +303,7 @@ export default (initialState = {}) => ({
                 }
             }
 
-            this.evaluateTimeRules();
+            this.evaluateMultiSlot();
 
             return {
                 matchingCount: matching.length,
@@ -335,16 +331,16 @@ export default (initialState = {}) => ({
         }
 
         if (timeSelect) {
-            timeSelect.addEventListener('change', () => this.evaluateTimeRules());
+            timeSelect.addEventListener('change', () => this.evaluateMultiSlot());
         }
 
         if (timePicker) {
-            timePicker.addEventListener('change', () => this.evaluateTimeRules());
-            timePicker.addEventListener('input', () => this.evaluateTimeRules());
+            timePicker.addEventListener('change', () => this.evaluateMultiSlot());
+            timePicker.addEventListener('input', () => this.evaluateMultiSlot());
         }
 
         if (statusSelect) {
-            statusSelect.addEventListener('change', () => this.evaluateTimeRules());
+            statusSelect.addEventListener('change', () => this.evaluateMultiSlot());
         }
 
         // Inisialisasi awal saat halaman pertama kali dimuat
@@ -357,7 +353,7 @@ export default (initialState = {}) => ({
         ) {
             setTimeMode('custom');
             if (timePicker) timePicker.value = this.initialSelectedTime;
-            this.evaluateTimeRules();
+            this.evaluateMultiSlot();
         } else {
             setTimeMode('existing');
         }

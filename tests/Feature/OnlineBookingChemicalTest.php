@@ -7,7 +7,6 @@ use App\Models\BlockedSlot;
 use App\Models\Booking;
 use App\Models\Schedule;
 use App\Models\Service;
-use App\Models\ServiceSlotRule;
 use App\Services\BookingNotificationService;
 use App\Services\DokuService;
 use Carbon\Carbon;
@@ -62,18 +61,8 @@ class OnlineBookingChemicalTest extends TestCase
             'code'      => 'DP',
             'price'     => 150000,
             'category'  => 'Chemical',
+            'haircut_extra_slots' => 1,
             'is_active' => true,
-        ]);
-
-        $chemicalHaircutRule = ServiceSlotRule::create([
-            'name'           => 'Kombinasi Chemical + Haircut (Semua Barber)',
-            'barber_id'      => null,
-            'slots_required' => 2,
-            'is_active'      => true,
-        ]);
-        $chemicalHaircutRule->items()->createMany([
-            ['service_id' => null, 'category' => 'Chemical'],
-            ['service_id' => null, 'category' => 'Haircut'],
         ]);
 
         $this->futureDate = Carbon::tomorrow()->toDateString();
@@ -92,6 +81,14 @@ class OnlineBookingChemicalTest extends TestCase
             'barber_id'    => $this->barber->id,
             'date'         => $this->futureDate,
             'slot_time'    => '11:00:00',
+            'is_available' => true,
+        ]);
+
+        // Haircut (1) + chemical (1) + 1 = 3 slot
+        $slot3 = Schedule::create([
+            'barber_id'    => $this->barber->id,
+            'date'         => $this->futureDate,
+            'slot_time'    => '12:00:00',
             'is_available' => true,
         ]);
 
@@ -119,6 +116,7 @@ class OnlineBookingChemicalTest extends TestCase
 
         $this->assertFalse($slot1->is_available);
         $this->assertFalse($slot2->is_available);
+        $this->assertFalse($slot3->fresh()->is_available);
 
         $booking = Booking::where('name', 'Customer Chem')->firstOrFail();
 
@@ -142,6 +140,13 @@ class OnlineBookingChemicalTest extends TestCase
             'date'         => $this->futureDate,
             'slot_time'    => '11:00:00',
             'is_available' => false,
+        ]);
+
+        Schedule::create([
+            'barber_id'    => $this->barber->id,
+            'date'         => $this->futureDate,
+            'slot_time'    => '12:00:00',
+            'is_available' => true,
         ]);
 
         $payload = [

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 
@@ -15,6 +16,8 @@ class Service extends Model
         'name',
         'code',
         'price',
+        'slots',
+        'haircut_extra_slots',
         'category',
         'description',
         'is_active',
@@ -24,8 +27,16 @@ class Service extends Model
     {
         return [
             'price' => 'integer',
+            'slots' => 'integer',
+            'haircut_extra_slots' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    /** Override jumlah slot layanan ini per barber (kosong = pakai slots default). */
+    public function barberSlots(): BelongsToMany
+    {
+        return $this->belongsToMany(Barber::class, 'barber_service_slots')->withPivot('slots')->withTimestamps();
     }
 
     public function bookingItems(): HasMany
