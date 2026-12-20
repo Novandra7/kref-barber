@@ -1,58 +1,161 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Kref Barber
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi booking dan operasional untuk Kref Barber: pelanggan booking dan membayar sendiri lewat website, sedangkan tim mengelola jadwal, walk-in, layanan, dan pembayaran dari panel admin.
 
-## About Laravel
+## Fitur
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+**Pelanggan**
+- Booking online untuk satu atau beberapa tamu: pilih barber, tanggal, jam, dan layanan.
+- Bayar DP atau lunas lewat QRIS DOKU, dengan status pembayaran real-time.
+- Mengajukan pembatalan dan jadwal ulang (paling lambat 3 jam sebelum layanan).
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+**Admin**
+- Dashboard, booking (termasuk ekspor Excel), pembayaran, dan refund.
+- Jadwal mingguan: slot massal, template per barber, dan geser booking untuk memindahkan jadwal.
+- Layanan, slot per barber, dan Combo Setting.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+**Operasional**
+- Halaman walk-in untuk mendaftarkan dan menyelesaikan pesanan di tempat.
+- Notifikasi WhatsApp: konfirmasi, pengingat 30 menit sebelum jadwal, dan rekap harian ke grup tim.
 
-## Learning Laravel
+## Teknologi
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+| Bagian | Yang dipakai |
+|---|---|
+| Backend | PHP 8.3, Laravel 13 |
+| Frontend | Blade, Alpine.js, Tailwind CSS 4, Flowbite, Vite |
+| Database | MySQL 8 (test memakai SQLite in-memory) |
+| Real-time | Laravel Reverb |
+| Pembayaran | DOKU QRIS |
+| WhatsApp | [WAHA](https://waha.devlike.pro) |
+| Error tracking | Sentry |
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Menjalankan di lokal
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+Kebutuhan: PHP 8.3+, Composer, Node.js, dan MySQL. Contoh di bawah memakai [Laravel Herd](https://herd.laravel.com) dengan domain `kref.test`.
 
-## Agentic Development
+1. Siapkan environment:
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+   ```bash
+   cp .env.example .env
+   composer install
+   npm install
+   php artisan key:generate
+   ```
 
-```bash
-composer require laravel/boost --dev
+2. Isi `.env`. Minimal:
 
-php artisan boost:install
+   ```dotenv
+   APP_URL=http://kref.test
+   APP_DOMAIN=kref.test
+
+   DB_CONNECTION=mysql
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_DATABASE=kref
+   DB_USERNAME=root
+   DB_PASSWORD=
+   ```
+
+3. Buat database, isi data awal, dan hubungkan storage:
+
+   ```bash
+   php artisan migrate --seed
+   php artisan storage:link
+   ```
+
+   Seeder membuat satu akun admin untuk development (lihat `database/seeders/DatabaseSeeder.php`). Jangan pakai akun itu di production.
+
+4. Daftarkan domain, lalu jalankan proses development:
+
+   ```bash
+   herd link kref
+   composer dev
+   ```
+
+   `composer dev` menjalankan Vite, queue, Reverb, dan log sekaligus. Subdomain `admin.kref.test` otomatis dilayani Herd.
+
+Website ada di `http://kref.test`, dan panel admin di `http://admin.kref.test`. Keduanya dibedakan lewat `APP_DOMAIN`, jadi subdomain `admin.` harus mengarah ke aplikasi yang sama.
+
+> **Hati-hati:** kalau kredensial DOKU atau WAHA di `.env` asli, checkout dan perubahan booking di lokal bisa membuat tagihan atau mengirim WhatsApp sungguhan. Pakai sandbox DOKU untuk development.
+
+## Konfigurasi
+
+Daftar lengkapnya ada di `.env.example`.
+
+| Variabel | Fungsi |
+|---|---|
+| `APP_DOMAIN` | Domain utama. Panel admin ada di `admin.<APP_DOMAIN>` |
+| `BOOKING_DP_AMOUNT` | Nominal DP per tamu, default 40000 |
+| `DOKU_*` | Kredensial pembayaran. Private key dibaca dari `storage/app/private/private.key` |
+| `WAHA_*` | Alamat, API key, dan sesi WhatsApp |
+| `KREF_ADMIN_PHONE` | Nomor admin yang dihubungi pelanggan |
+| `KREF_OPS_GROUP_ID`, `KREF_NOTIFY_OPS_GROUP` | Grup WhatsApp penerima rekap |
+| `REVERB_*`, `VITE_REVERB_*` | Koneksi real-time |
+| `SENTRY_LARAVEL_DSN` | Pelaporan error |
+
+Webhook yang perlu didaftarkan di layanan luar:
+- DOKU: `POST /api/payments/webhook`
+- WAHA: `POST /api/waha/webhook`
+
+## Aturan slot booking
+
+Satu booking bisa memakai beberapa slot jadwal berurutan. Rumusnya:
+
+```
+total = slot haircut + jumlah slot chemical + tambahan combo
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+- **Slot layanan** diatur di halaman Services, dengan angka khusus per barber jika perlu.
+- **Tambahan combo** hanya berlaku kalau ada haircut, dan diatur lewat tombol **Combo Setting**. Jika ada beberapa tambahan, hanya yang terbesar yang dipakai.
+- **Treatment** dikerjakan di slot yang sama, jadi slotnya sendiri hanya berpengaruh jika lebih besar dari total.
+- Jika ada beberapa haircut, dipakai yang slotnya terbesar.
 
-## Contributing
+Perhitungan membaca kategori `Haircut`, `Chemical`, dan `Treatment`, jadi nama kategori itu jangan diganti.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Rumusnya ada di dua tempat dan harus selalu sama: `app/Services/ServiceSlotService.php` (penentu akhir) dan `resources/js/utils/serviceSlots.js` (tampilan form).
 
-## Code of Conduct
+## Template jadwal
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- **Save Changes** menyimpan template untuk seterusnya.
+- **Terapkan** hanya mengisi minggu yang sedang dibuka, tanpa mengubah template tersimpan.
 
-## Security Vulnerabilities
+## Perintah penting
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+| Perintah | Fungsi |
+|---|---|
+| `php artisan booking:send-reminders` | Kirim pengingat booking terdekat (terjadwal tiap 15 menit) |
+| `php artisan booking:expire-unpaid-payments` | Batalkan booking yang pembayarannya kedaluwarsa (terjadwal tiap 10 menit) |
+| `php artisan ops:send-rekap --date=YYYY-MM-DD` | Kirim rekap harian ke grup WhatsApp |
+| `php artisan waha:send {tujuan} {pesan}` | Tes pengiriman WhatsApp |
 
-## License
+Di lokal, tugas terjadwal hanya berjalan kalau `php artisan schedule:work` dinyalakan terpisah.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Test
+
+```bash
+composer test
+```
+
+## Deployment
+
+Setiap push ke `main` langsung deploy ke production lewat GitHub Actions (`.github/workflows/main.yml`): server menarik kode terbaru lalu menjalankan `docker compose up -d --build`.
+
+Container aplikasi menjalankan Nginx, PHP-FPM, queue worker, scheduler, dan Reverb. MySQL, Redis, dan WAHA berjalan di container terpisah. Variabel khusus Docker ada di `.env.docker.example`; ganti semua password dan API key contohnya.
+
+Saat container menyala, migration berjalan otomatis. **Kegagalan migration tidak menghentikan aplikasi**, jadi setelah deploy yang membawa migration, cek hasilnya:
+
+```bash
+docker compose exec app php artisan migrate:status
+```
+
+Pada boot pertama, kunci RSA untuk DOKU dibuat otomatis di `storage/app/private`. Daftarkan isi `public.pem` di dashboard DOKU.
+
+## Struktur kode
+
+| Lokasi | Isi |
+|---|---|
+| `app/Http/Controllers` | Booking online dan walk-in. Panel admin di `Admin/`, webhook di `Api/` |
+| `app/Services` | Slot, notifikasi WhatsApp, DOKU, dan pembayaran kedaluwarsa |
+| `resources/views`, `resources/js` | Tampilan Blade dan komponen Alpine.js |
+| `tests/Feature` | Test alur booking, jadwal, slot, dan refund |
